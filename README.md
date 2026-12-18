@@ -2,7 +2,7 @@
 
 ![Need for Speed: Most Wanted (2012)](docs/cover-keyart.jpg)
 
-Adaptive triggers, haptics and rumble for **Need for Speed: Most Wanted (2012)**
+Adaptive triggers, haptics, rumble and lightbar for **Need for Speed: Most Wanted (2012)**
 on PC, through [DSX](https://store.steampowered.com/app/1812620/DSX/).
 
 The plugin reads the car data, derives the trigger effects and rumble, and
@@ -24,9 +24,11 @@ updated without a rebuild.
 | L2, braking | resistance grows with the deceleration, and gets firmer when the front wheels lock |
 | Gear change | a short blip on both triggers |
 | Impacts, wheelspin, wheel lock, gear change, engine | haptics (rumble on a pad without haptics) |
+| Lightbar | blue cruising or standing still, green to yellow to red while accelerating with RPM, red braking, red/white blink at the rev limiter |
 
 Everything switches off in menus, on pause, while loading and when standing
-still, and the triggers return to your DSX profile.
+still, and the triggers return to your DSX profile. The lightbar also goes back
+to your DSX profile in menus, on pause and while loading.
 
 ## Requirements
 
@@ -49,7 +51,7 @@ still, and the triggers return to your DSX profile.
 
 ## Install
 
-1. Download `nfsmw2012-dsx-0.1.0.zip` from the releases page.
+1. Download `nfsmw2012-dsx-0.2.0.zip` from the releases page.
 2. Copy its contents into `...\Need for Speed(TM) Most Wanted\scripts\`
    (create `scripts` if it does not exist, or merge it if it does):
    - `NFSMW2012DualSenseTriggers.asi`
@@ -76,9 +78,13 @@ To remove the mod, delete the three `NFSMW2012*` files from `scripts`.
 mod reads it when the game starts, so close the game, edit the file, and start
 again. Delete the file, or a line, to use the built-in defaults. `0` is off,
 `1` is on. Every key is commented in the file: throttle, brake, wheelspin,
-wheel lock, rev limiter, shift blip, collisions, smoothing, rumble and the
-telemetry log (`LogTelemetry=1` writes the car data and the chosen effects to
-`NFSMW2012DualSenseTriggers.log` twice a second).
+wheel lock, rev limiter, shift blip, collisions, smoothing, rumble, lightbar
+colours and the telemetry log (`LogTelemetry=1` writes the car data and the
+chosen effects to `NFSMW2012DualSenseTriggers.log` twice a second).
+`[Lightbar]` holds the lightbar on/off switch, brightness, the colours
+(`IdleColor`, `AccelLowColor`, `AccelMidColor`, `AccelHighColor`, `BrakeColor`,
+`LimiterColor`, `LimiterBlinkColor`) as `R,G,B` and the limiter blink
+(`LimiterBlink`, `LimiterBlinkHz`).
 
 The strengths are: trigger resistance is 1-8
 (`MinResistance`/`MaxResistance` 1..4 on R2, 1..7 on L2, wheelspin +3, wheel
@@ -134,7 +140,7 @@ Full details of the chain, the fields and how they were found are in
 
 ```bash
 ./build.sh              # -> build/NFSMW2012DualSenseTriggers.asi and build/NFSMW2012DSXHelper.exe
-./package.sh 0.1.0      # -> dist/nfsmw2012-dsx-0.1.0.zip
+./package.sh 0.2.0      # -> dist/nfsmw2012-dsx-0.2.0.zip
 ```
 
 Needs 32-bit MinGW-w64 (`i686-w64-mingw32-g++` and `i686-w64-mingw32-gcc`), for
@@ -149,12 +155,16 @@ example in MSYS2: `pacman -S mingw-w64-i686-gcc`.
   `NFSMW2012DSXHelper.exe`, a separate process, because DSX ignores trigger
   packets sent from inside the game process. The plugin starts the helper when
   the game starts.
-- The helper sends `TriggerUpdate` and `Haptics` packets (type 10) to DSX
+- While accelerating, the lightbar colour is interpolated from green at low
+  RPM to yellow in the middle and red at the redline, and it blinks between
+  red and white at the rev limiter. The colour changes are sent at most 30
+  times a second to keep the gradient smooth.
+- The helper sends `TriggerUpdate`, `Haptics` and `RGBUpdate` packets to DSX
   through the mod pipe (`\\.\pipe\DSX.Mod.v1`) and falls back to UDP with the
   port from `DSX_UDP_PortNumber.txt` (6969 by default). On a pad without haptics
   (a DualShock 4) it sends `Rumble` (type 9) instead. It sends a keep-alive
-  every second, and sends `ResetToUserSettings` with haptics and rumble off
-  when the game closes, so the triggers go back to your DSX profile.
+  every second, and sends `ResetToUserSettings` when the game closes or while
+  paused, so the triggers and the lightbar go back to your DSX profile.
 
 ## Credits
 
