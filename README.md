@@ -30,9 +30,13 @@ Everything switches off in menus, on pause, while loading and when standing
 still, and the triggers return to your DSX profile. The lightbar also goes back
 to your DSX profile in menus, on pause and while loading.
 
+> **Store support:** this mod is only implemented for the **EA app** version of
+> the game. The **Steam** version is not supported yet; see
+> [#1](https://github.com/Haddy18/nfsmw2012-dsx-mod/issues/1).
+
 ## Requirements
 
-- Need for Speed: Most Wanted (2012) PC (`NFS13.exe`, 32-bit).
+- Need for Speed: Most Wanted (2012) on PC (**EA app**, `NFS13.exe`, 32-bit).
 - An ASI loader in the game folder: `dinput8.dll` next to `NFS13.exe`
   (for example [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)).
   With Ultimate ASI Loader, `scripts\global.ini` must contain
