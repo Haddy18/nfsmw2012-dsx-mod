@@ -5,6 +5,7 @@ Usage:
   python tools/probe.py info
   python tools/probe.py fields
   python tools/probe.py live [--hz N] [--secs S]
+  python tools/probe.py police [--hz N] [--secs S]
 """
 import argparse
 import math
@@ -56,9 +57,25 @@ def read_car(mem, vb):
     }
 
 
+def print_pursuit(p):
+    if not p:
+        print("no pursuit state (menu/loading?)")
+        return
+    def fmt(v, f="{:.1f}"):
+        return "?" if v is None else f.format(v)
+    print(f"player {p['player_index']}  chase_state {p['chase_state']} (in chase: {p['in_chase']})"
+          f"  cops chasing {p['cops_in_chase']}  immobilised {p['cops_immobilised']}"
+          f"  heat {fmt(p['heat'], '{:.2f}')}  escape {fmt(p['chance_of_escape'], '{:.2f}')}"
+          f"  closest cop idx {p['closest_cop_index']}"
+          f"  behind {fmt(p['dist_closest_cop_behind'], '{:.1f}')} m"
+          f"  chasing {fmt(p['dist_closest_cop_chasing'], '{:.1f}')} m"
+          f"  non-chasing {fmt(p['dist_closest_cop_nonchasing'], '{:.1f}')} m"
+          f"  bearing {fmt(p['bearing_to_closest_cop_behind'], '{:.2f}')}")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["info", "fields", "live"])
+    ap.add_argument("cmd", choices=["info", "fields", "live", "police"])
     ap.add_argument("--hz", type=float, default=2.0)
     ap.add_argument("--secs", type=float, default=0.0)
     args = ap.parse_args()
@@ -66,6 +83,10 @@ def main():
     if args.cmd == "fields":
         print(f"GameModeGlobal=0x{GAME_MODE_GLOBAL:X}")
         print(f"VehicleMgrGlobal=0x{VEHICLE_MGR_GLOBAL:X}")
+        print(f"WorldGlobal=0x{mwmem.WORLD_GLOBAL:X}")
+        print(f"PlayerStateOff=0x{mwmem.PLAYER_STATE_OFF:X}")
+        print(f"PlayerStateStride=0x{mwmem.PLAYER_STATE_STRIDE:X}")
+        print(f"DrivingFactsOff=0x{mwmem.DRIVING_FACTS_OFF:X}")
         for k, v in FIELDS.items():
             print(f"{k}=0x{v:X}")
         return
@@ -82,6 +103,20 @@ def main():
               f"  throttle {c['throttle']:.2f}")
         print("rim m/s " + " ".join(f"{w:6.2f}" for w in c["rim"]))
         print("slip    " + " ".join(f"{s:+6.2f}" for s in c["slip"]))
+        return
+
+    if args.cmd == "police":
+        dt = 1.0 / max(args.hz, 0.5)
+        start = time.time()
+        try:
+            while True:
+                mem = mwmem.Mem()
+                print_pursuit(mwmem.player_pursuit(mem))
+                if args.secs and time.time() - start >= args.secs:
+                    break
+                time.sleep(dt)
+        except KeyboardInterrupt:
+            pass
         return
 
     dt = 1.0 / max(args.hz, 0.5)

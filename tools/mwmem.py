@@ -115,6 +115,27 @@ VEHICLE_MGR_GLOBAL = 0x10EDB04
 VEHICLE_ID_OFF = 0x55C48
 VEHICLE_ARRAY_OFF = 0x53220
 
+# ---- police / pursuit map (REA static analysis of NFS13.exe 1.5.0.0)
+# The same world pointer is reached through GAME_MODE_GLOBAL+8 and 0x1177868.
+WORLD_GLOBAL = 0x1177868
+PLAYER_STATE_OFF = 0x2F410      # world + 0x2F410 -> per-player state array
+PLAYER_STATE_STRIDE = 0x8B0
+PLAYER_STATE_HEAT_OFF = 0x3E8   # v1 + player_idx * 0x7F0 + 0x3E8
+PLAYER_STRIDE_V1 = 0x7F0
+PLAYER_INDEX_OFF = 0xA6B4       # v1 + 0xA6B4 -> local player index
+STATE_HEAT_CHASE = 0x89C        # 0 none, 1 chase, 3 cooldown
+STATE_COPS_IN_CHASE = 0x88C
+STATE_COPS_IMMOBILISED = 0x890
+STATE_CHANCE_OF_ESCAPE = 0x870
+DRIVING_FACTS_OFF = 0x24F70     # world + 0x24F70 -> DrivingFactsManager
+FACTS_CLOSEST_COP = 0x694       # race-car index of the closest cop (-1 none)
+FACTS_CLOSEST_COP_BEHIND = 0x698
+FACTS_BEARING_COP_BEHIND = 0x6A0
+FACTS_DIST_COP_BEHIND = 0x6A4
+FACTS_DIST_COP_CHASING = 0x6A8
+FACTS_DIST_COP_NONCHASING = 0x6AC
+FACTS_RACE_CARS = 0x6C0
+
 
 def player_vehicle(mem):
     """Player's vehicle physics object (the base the plugin reads fields from)."""
@@ -149,6 +170,64 @@ def player_vehicle(mem):
     if not vb or vb < 0x10000:
         return None
     return {"gm": gm, "game": game, "v1": v1, "slot": slot, "idx": idx, "mgr": mgr, "vid": vid, "vb": vb}
+
+
+def player_pursuit(mem):
+    """Read the local player's police/pursuit state.
+
+    Offsets come from the Player and DrivingFactsManager keyscope getters in
+    the decrypted NFS13.exe image (32-bit, base 0x400000, v1.5.0.0).
+    """
+    gm = mem.u32(GAME_MODE_GLOBAL)
+    if not gm:
+        return None
+    world = mem.u32(gm + 8)
+    if not world:
+        return None
+    v1 = mem.u32(world + 0x2F3DC)
+    if not v1:
+        return None
+    pidx = mem.u32(v1 + PLAYER_INDEX_OFF)
+    if pidx is None or pidx >= 32:
+        return None
+    state = mem.u32(world + PLAYER_STATE_OFF)
+    if not state:
+        return None
+    base = state + pidx * PLAYER_STATE_STRIDE
+    facts = world + DRIVING_FACTS_OFF
+
+    def i32(off):
+        return mem.i32(base + off)
+
+    def f32(off):
+        return mem.f32(base + off)
+
+    def fact(off):
+        return mem.i32(facts + off)
+
+    def factf(off):
+        return mem.f32(facts + off)
+
+    chase_state = i32(STATE_HEAT_CHASE)
+    return {
+        "world": world,
+        "player_index": pidx,
+        "state_base": base,
+        "chase_state": chase_state,
+        "in_chase": chase_state == 1,
+        "has_chase_started": chase_state not in (None, 0),
+        "cops_in_chase": i32(STATE_COPS_IN_CHASE),
+        "cops_immobilised": i32(STATE_COPS_IMMOBILISED),
+        "chance_of_escape": f32(STATE_CHANCE_OF_ESCAPE),
+        "heat": mem.f32(v1 + pidx * PLAYER_STRIDE_V1 + PLAYER_STATE_HEAT_OFF),
+        "closest_cop_index": fact(FACTS_CLOSEST_COP),
+        "closest_cop_behind_index": fact(FACTS_CLOSEST_COP_BEHIND),
+        "bearing_to_closest_cop_behind": factf(FACTS_BEARING_COP_BEHIND),
+        "dist_closest_cop_behind": factf(FACTS_DIST_COP_BEHIND),
+        "dist_closest_cop_chasing": factf(FACTS_DIST_COP_CHASING),
+        "dist_closest_cop_nonchasing": factf(FACTS_DIST_COP_NONCHASING),
+        "race_cars": mem.u32(facts + FACTS_RACE_CARS),
+    }
 
 
 def player_entity(mem):
