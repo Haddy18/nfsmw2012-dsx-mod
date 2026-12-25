@@ -29,7 +29,7 @@
 #include "dsx_queue.h"
 
 #ifndef NFSDST_VERSION
-#define NFSDST_VERSION "0.2.0"
+#define NFSDST_VERSION "0.3.0"
 #endif
 
 namespace {
@@ -104,6 +104,14 @@ struct Config {
     int lightLimiterBlink[3] = {255, 255, 255};
     int limiterBlink = 1;
     int limiterBlinkHz = 8;                 // 1-30
+    // police pursuit lightbar (red/blue flash while chase_state == 1)
+    int pursuitLightbar = 1;
+    int lightPursuitA[3] = {255, 0, 0};
+    int lightPursuitB[3] = {0, 40, 255};
+    int pursuitBlinkHz = 4;                 // 1-30
+    // safe/cooldown zone after a pursuit (chase_state 3): solid colour
+    int safeLightbar = 1;
+    int lightSafe[3] = {0, 40, 255};
     // misc
     int updateHz = 60;
     int logTelemetry = 0;
@@ -186,6 +194,12 @@ void loadConfig() {
     iniColor(L"Lightbar", L"LimiterBlinkColor", c.lightLimiterBlink);
     c.limiterBlink = ini(L"Lightbar", L"LimiterBlink", c.limiterBlink);
     c.limiterBlinkHz = clampi(ini(L"Lightbar", L"LimiterBlinkHz", c.limiterBlinkHz), 1, 30);
+    c.pursuitLightbar = ini(L"Lightbar", L"PursuitEnabled", c.pursuitLightbar);
+    iniColor(L"Lightbar", L"PursuitColorA", c.lightPursuitA);
+    iniColor(L"Lightbar", L"PursuitColorB", c.lightPursuitB);
+    c.pursuitBlinkHz = clampi(ini(L"Lightbar", L"PursuitBlinkHz", c.pursuitBlinkHz), 1, 30);
+    c.safeLightbar = ini(L"Lightbar", L"SafeEnabled", c.safeLightbar);
+    iniColor(L"Lightbar", L"SafeColor", c.lightSafe);
 }
 
 float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -592,6 +606,38 @@ bool readTelemetry(uintptr_t v, Telemetry& t) {
     return sane;
 }
 
+// Police pursuit state, from the Player / DrivingFactsManager offsets in
+// docs/nfs-mw-2012-detection.md. chase_state: 0 none, 1 chase, 3 cooldown.
+struct Pursuit {
+    bool valid = false;
+    int chaseState = 0;
+    int copsInChase = 0;
+    float heat = 0.f;
+};
+
+bool readPursuit(Pursuit& p) {
+    p = Pursuit{};
+    uint32_t gm = rd32(g_map.glbGameMode);
+    if (gm < 0x10000u) return false;
+    uint32_t world = rd32(gm + 8);
+    if (world < 0x10000u) return false;
+    uint32_t v1 = rd32(world + 0x2F3DC);
+    if (v1 < 0x10000u) return false;
+    int32_t pidx = 0;
+    if (!rd(v1 + 0xA6B4, &pidx, 4) || pidx < 0 || pidx >= kMaxSlots) return false;
+    uint32_t state = rd32(world + 0x2F410);
+    if (state < 0x10000u) return false;
+    uintptr_t base = state + (uint32_t)pidx * 0x8B0u;
+    int32_t chase = 0, cops = 0;
+    if (!rd(base + 0x89C, &chase, 4)) return false;
+    rd(base + 0x88C, &cops, 4);
+    p.chaseState = chase;
+    p.copsInChase = cops;
+    p.heat = rdF(v1 + (uint32_t)pidx * 0x7F0u + 0x3E8u);
+    p.valid = true;
+    return true;
+}
+
 // ---------------------------------------------------------------- effect logic
 struct Latch {
     bool on = false;
@@ -638,7 +684,7 @@ struct Output {
     const char* lightName = "";
 };
 
-void computeEffects(const Telemetry& t, State& s, Output& o) {
+void computeEffects(const Telemetry& t, State& s, Output& o, const Pursuit& pursuit) {
     const Config& c = g_cfg;
     ULONGLONG now = GetTickCount64();
     o.r2 = effOff();
@@ -664,6 +710,21 @@ void computeEffects(const Telemetry& t, State& s, Output& o) {
     };
     auto setLight = [&](const int (&rgb)[3], const char* name) {
         setLightRgb((float)rgb[0], (float)rgb[1], (float)rgb[2], name);
+    };
+    auto setPursuitLight = [&]() -> bool {
+        if (!c.pursuitLightbar || !pursuit.valid || pursuit.chaseState != 1) return false;
+        ULONGLONG period = (ULONGLONG)(1000 / clampi(c.pursuitBlinkHz, 1, 30));
+        if (period < 2) period = 2;
+        bool phaseA = ((now % period) * 2) < period;
+        if (phaseA) setLight(c.lightPursuitA, "pursuit");
+        else setLight(c.lightPursuitB, "pursuit");
+        return true;
+    };
+    auto setSafeLight = [&]() -> bool {
+        if (!c.safeLightbar || !pursuit.valid) return false;
+        if (pursuit.chaseState != 3) return false;  // cooldown only; 4 is the post-chase notice
+        setLight(c.lightSafe, "safe");
+        return true;
     };
 
     float dt = s.init ? (float)(now - s.lastTick) / 1000.f : 0.f;
@@ -713,7 +774,7 @@ void computeEffects(const Telemetry& t, State& s, Output& o) {
         s.spinK = s.lockK = 0;
         s.spin = s.lock = s.limiter = s.accelLatch = Latch{};
         o.why = frozen ? "paused" : "idle";
-        if (!frozen && c.lightbar) setLight(c.lightIdle, "idle");
+        if (!frozen && c.lightbar && !setPursuitLight() && !setSafeLight()) setLight(c.lightIdle, "idle");
         return;
     }
 
@@ -802,7 +863,11 @@ void computeEffects(const Telemetry& t, State& s, Output& o) {
 
     // --- lightbar colour ---------------------------------------------------------
     if (c.lightbar) {
-        if (limiter) {
+        if (setPursuitLight()) {
+            // red/blue police flash while the chase is active
+        } else if (setSafeLight()) {
+            // solid blue while escaping/cooldown after the chase
+        } else if (limiter) {
             // At the cut: blink between the limiter colour and the blink colour.
             bool bright = true;
             if (c.limiterBlink) {
@@ -865,6 +930,7 @@ DWORD WINAPI worker(LPVOID) {
     bool haveCar = false, sentOnce = false;
     uintptr_t block = 0;
     int chainUsed = -1;
+    Pursuit lastPursuit;
     ULONGLONG lastSend = 0, lastResolve = 0, lastTelemetryLog = 0;
     const DWORD sleepMs = (DWORD)(1000 / clampi(g_cfg.updateHz, 10, 250));
 
@@ -893,6 +959,15 @@ DWORD WINAPI worker(LPVOID) {
             st = State{};
         }
 
+        Pursuit pursuit;
+        if (ok) readPursuit(pursuit);
+        if (pursuit.valid != lastPursuit.valid || pursuit.chaseState != lastPursuit.chaseState ||
+            pursuit.copsInChase != lastPursuit.copsInChase) {
+            logf("pursuit: valid=%d chase=%d cops=%d heat=%.2f", pursuit.valid, pursuit.chaseState,
+                 pursuit.copsInChase, pursuit.heat);
+            lastPursuit = pursuit;
+        }
+
         Output out;
         out.r2 = effOff();
         out.l2 = effOff();
@@ -900,7 +975,7 @@ DWORD WINAPI worker(LPVOID) {
         out.light.managed = g_cfg.lightbar != 0;
         out.light.brightness = (uint8_t)clampi(g_cfg.lightbarBrightness, 0, 255);
         out.lightName = "reset";
-        if (ok) computeEffects(t, st, out);
+        if (ok) computeEffects(t, st, out, pursuit);
         if (strcmp(out.why, lastWhy) != 0 && (!strcmp(out.why, "idle") || !strcmp(out.why, "paused") ||
                                                !strcmp(out.why, "no car") || !strcmp(lastWhy, "idle") ||
                                                !strcmp(lastWhy, "paused") || !strcmp(lastWhy, "no car"))) {
@@ -910,10 +985,10 @@ DWORD WINAPI worker(LPVOID) {
 
         if (g_cfg.logTelemetry && ok && now - lastTelemetryLog > 500) {
             lastTelemetryLog = now;
-            logf("%-9s %3.0f km/h rpm %4.0f/%4.0f gear %u thr %.2f acc %+5.1f slip %+.2f %+.2f %+.2f %+.2f -> R2 %02X/%u L2 %02X/%u rumble %u/%u light %s",
+            logf("%-9s %3.0f km/h rpm %4.0f/%4.0f gear %u thr %.2f acc %+5.1f slip %+.2f %+.2f %+.2f %+.2f -> R2 %02X/%u L2 %02X/%u rumble %u/%u light %s chase %d cops %d heat %.2f",
                  out.why, t.speed * 3.6f, t.rpm, t.redline, t.gear, t.throttle, st.accel,
                  t.slip[0], t.slip[1], t.slip[2], t.slip[3], out.r2.b[0], out.r2.b[3], out.l2.b[0], out.l2.b[3],
-                 out.motorLeft, out.motorRight, out.lightName);
+                 out.motorLeft, out.motorRight, out.lightName, pursuit.chaseState, pursuit.copsInChase, pursuit.heat);
         }
 
         if (out.light.managed && lastLightName != out.lightName) {

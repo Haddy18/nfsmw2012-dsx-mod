@@ -100,14 +100,74 @@ wheel and wheelspin on all wheels.
 - The car's idle and redline come from the engine table, so they follow the
   current car when you change vehicles.
 
+## Police / pursuit state
+
+The same decrypted `NFS13_mem.bin` image was analysed with REA 7.1.0
+(`inspect-with-objdump`) and the game's keyscope registration functions
+(`0xa4e2f0` for fields, `0xa4e350` for getters). The registration table for
+the `Player` keyscope is at `0x6D2600` and names the police getters:
+`AreActiveCops`, `CopsInChase`, `CopsImmobilisedInChase`, `HasChaseStarted`,
+`IsInChase`, `TimeSinceCopsLastSawPlayer`, `Heat`, `ChaseHeat`, `HeatProgress`,
+`ChanceOfEscape`, `TimeInChase`, etc. The `DrivingFactsManager` keyscope is
+registered at `0x63F8A0` and gives `ClosestCopRaceCarIndex`,
+`BearingToClosestCopBehind`, `DistanceToClosestCopBehind`,
+`DistanceToClosestChasingCop` and `DistanceToClosestNonChasingCop`.
+
+The local player's state is reached from the same `world` pointer the plugin
+already uses (`[GAME_MODE_GLOBAL] + 8`; the game also keeps it at
+`[0x1177868]`):
+
+```
+v1           = [world + 0x2F3DC]
+player_index = [v1 + 0xA6B4]                  = slot (stride 0x7F0 in v1)
+state_array  = [world + 0x2F410]
+state        = state_array + player_index * 0x8B0
+facts        = world + 0x24F70                 = DrivingFactsManager
+```
+
+Fields read by the getters (from the disassembly of the callbacks):
+
+| Value | Address | Getter / evidence |
+|---|---|---|
+| Chase state (`0` none, `1` chase, `3` cooldown) | `state + 0x89C` (i32) | `HasChaseStarted` `0x6DB740`, `IsInChase` `0x6DB640`, `HeatLevelInt` `0x66A7B0` |
+| Cops in chase | `state + 0x88C` (i32) | `CopsInChase` `0x6DB770` |
+| Cops immobilised in chase | `state + 0x890` (i32) | `CopsImmobilisedInChase` `0x6DB7A0` |
+| Chance of escape | `state + 0x870` (f32) | `ChanceOfEscape` `0x6DB890` |
+| Heat (local player) | `v1 + player_index * 0x7F0 + 0x3E8` (f32) | `HeatLevelInt` `0x66A7B0` |
+| Closest cop race-car index (`-1` none) | `facts + 0x694` (i32) | getter `0x653020` |
+| Closest cop behind, race-car index | `facts + 0x698` (i32) | `0x63F9A0` |
+| Bearing to closest cop behind | `facts + 0x6A0` (f32) | `BearingToClosestCopBehind` field |
+| Distance to closest cop behind | `facts + 0x6A4` (f32) | `DistanceToClosestCopBehind` field |
+| Distance to closest chasing cop | `facts + 0x6A8` (f32) | `DistanceToClosestChasingCop` field |
+| Distance to closest non-chasing cop | `facts + 0x6AC` (f32) | `DistanceToClosestNonChasingCop` field |
+| Race-car array pointer | `facts + 0x6C0` (ptr) | `[rc + idx*4 + 0xA5D0]` gives the vehicle object |
+
+`Player` keyscope fields on the calling context (useful if the context is
+resolved live): `Heat`/`ChaseHeat` at `+0x3D8` (f32), `WasBusted` at `+0x434`
+(bool), `CopsCloseEnoughToBust` at `+0x439` (bool), `IsInChaseOrBust` at
+`+0x433` (bool), `TimeSinceLastCopTakedown` at `+0x7B0` (f32),
+`TimeSinceCopsLastSawPlayer` at `+0x7B8` (f32). The context also holds
+`+0x94 = world`, `+0x98 = player_index`, `+0xA0 = vehicle id`.
+
+`tools/probe.py police` prints the pursuit state live with these offsets
+(`tools/mwmem.py: player_pursuit()`). The plugin reads `chase_state` (`+0x89C`)
+and uses `PursuitColorA`/`PursuitColorB` to flash the lightbar while it is `1`.
+State `3` (cooldown) shows the solid `SafeColor` blue; state `4` (post-chase
+notice) returns to the normal driving colours.
+The log line `pursuit: valid=... chase=... cops=... heat=...` records each
+change. The offsets come from static analysis of the decrypted image; check
+`chase=1` in the log during a pursuit on the first live run.
+
 ## Tools
 
 - `tools/mwmem.py`: read-only process reader and the `player_vehicle()` /
-  `player_entity()` chains.
+  `player_entity()` / `player_pursuit()` chains.
 - `tools/probe.py`:
   - `info`: resolves `vb` and prints the current fields.
   - `fields`: prints the offset map.
-  - `live [--hz N]`: prints speed, rpm, gear, throttle and slips live.
+  - `live [--hz N]`: prints speed, rpm, gear, throttle and slips live;
+  - `police [--hz N] [--secs S]`: prints chase state, cops in chase, heat,
+    chance of escape and distance/bearing to the closest cop.
 
 ## Known limits
 
