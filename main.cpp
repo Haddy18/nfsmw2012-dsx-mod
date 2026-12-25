@@ -904,8 +904,13 @@ void computeEffects(const Telemetry& t, State& s, Output& o, const Pursuit& purs
 
 // ---------------------------------------------------------------- worker
 DWORD WINAPI worker(LPVOID) {
-    logf("NFSMW2012DualSenseTriggers %s started (DSX output)", NFSDST_VERSION);
     loadConfig();
+    if (g_cfg.logTelemetry) {
+        wchar_t logPath[MAX_PATH];
+        swprintf(logPath, MAX_PATH, L"%lsNFSMW2012DualSenseTriggers.log", g_dir);
+        g_log = _wfopen(logPath, L"w");
+    }
+    logf("NFSMW2012DualSenseTriggers %s started (DSX output)", NFSDST_VERSION);
     if (!g_cfg.enabled) {
         logf("disabled in NFSMW2012DualSenseTriggers.ini");
         return 0;
@@ -1036,9 +1041,6 @@ bool g_started = false;
 void start() {
     if (g_started) return;
     g_started = true;
-    wchar_t logPath[MAX_PATH];
-    swprintf(logPath, MAX_PATH, L"%lsNFSMW2012DualSenseTriggers.log", g_dir);
-    g_log = _wfopen(logPath, L"w");
     HANDLE th = CreateThread(nullptr, 0, worker, nullptr, 0, nullptr);
     if (th) CloseHandle(th);
 }

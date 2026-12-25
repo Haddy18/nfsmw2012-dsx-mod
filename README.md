@@ -73,11 +73,15 @@ To remove the mod, delete the three `NFSMW2012*` files from `scripts`.
 
 ## Verify
 
-- `scripts\NFSMW2012DualSenseTriggers.log`: says the DSX queue is ready, the
-  helper started, and whether car data was found.
 - `%LOCALAPPDATA%\nfsmw2012-dsxhelper.log`: says pipe or UDP, DSX replies and
   diagnostics.
 - DSX Settings → Networking live feed shows packets from `nfsmw2012-dsx`.
+
+There is no log file by default. With `LogTelemetry=1` in the ini,
+`scripts\NFSMW2012DualSenseTriggers.log` says that the DSX queue is ready and
+that the helper started, whether car data was found, each lightbar change,
+the reset to the DSX profile, the pursuit changes, and the car data and the
+chosen effects twice a second.
 
 ## Settings
 
@@ -86,8 +90,7 @@ mod reads it when the game starts, so close the game, edit the file, and start
 again. Delete the file, or a line, to use the built-in defaults. `0` is off,
 `1` is on. Every key is commented in the file: throttle, brake, wheelspin,
 wheel lock, rev limiter, shift blip, collisions, smoothing, rumble, lightbar
-colours and the telemetry log (`LogTelemetry=1` writes the car data and the
-chosen effects to `NFSMW2012DualSenseTriggers.log` twice a second).
+colours and the log (`LogTelemetry=1` writes `NFSMW2012DualSenseTriggers.log`).
 `[Lightbar]` holds the lightbar on/off switch, brightness, the colours
 (`IdleColor`, `AccelLowColor`, `AccelMidColor`, `AccelHighColor`, `BrakeColor`,
 `LimiterColor`, `LimiterBlinkColor`, `PursuitColorA`, `PursuitColorB`,
