@@ -61,11 +61,15 @@ To remove the mod, delete the three `NFSMW2012*` files from `scripts`.
 
 ## Verify
 
-- `scripts\NFSMW2012DualSenseTriggers.log`: says the DSX queue is ready, the
-  helper started, and whether car data was found.
 - `%LOCALAPPDATA%\nfsmw2012-dsxhelper.log`: says pipe or UDP, DSX replies and
   diagnostics.
 - DSX Settings → Networking live feed shows packets from `nfsmw2012-dsx`.
+
+There is no log file by default. With `LogTelemetry=1` in the ini,
+`scripts\NFSMW2012DualSenseTriggers.log` says that the DSX queue is ready and
+that the helper started, whether car data was found, each lightbar change,
+the reset to the DSX profile, the pursuit changes, and the car data and the
+chosen effects twice a second.
 
 ## If it does not work
 

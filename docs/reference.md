@@ -10,8 +10,8 @@ mod reads it when the game starts, so close the game, edit the file, and start
 again. Delete the file, or a line, to use the built-in defaults. `0` is off,
 `1` is on. Every key is commented in the file: throttle, brake, wheelspin,
 wheel lock, rev limiter, shift blip, collisions, smoothing, rumble, lightbar
-colours and the telemetry log (`LogTelemetry=1` writes the car data and the
-chosen effects to `NFSMW2012DualSenseTriggers.log` twice a second).
+colours and the log (`LogTelemetry=1` writes `NFSMW2012DualSenseTriggers.log`;
+`LogTelemetry=0` writes no log file).
 `[Lightbar]` holds the lightbar on/off switch, brightness, the colours
 (`IdleColor`, `AccelLowColor`, `AccelMidColor`, `AccelHighColor`, `BrakeColor`,
 `LimiterColor`, `LimiterBlinkColor`, `PursuitColorA`, `PursuitColorB`,
@@ -94,10 +94,12 @@ Full details of the chain, the fields and how they were found are in
 
 ## Verify lines
 
-- `scripts\NFSMW2012DualSenseTriggers.log`: says the DSX queue is ready, the
-  helper started, and whether car data was found.
 - `%LOCALAPPDATA%\nfsmw2012-dsxhelper.log`: says pipe or UDP, DSX replies and
   diagnostics.
+- `scripts\NFSMW2012DualSenseTriggers.log` (with `LogTelemetry=1`): says the
+  DSX queue is ready, the helper started, whether car data was found, each
+  lightbar change, the reset to the DSX profile, the pursuit changes, and the
+  car data and the chosen effects twice a second.
 
 ## Build
 
