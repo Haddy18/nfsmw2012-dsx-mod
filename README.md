@@ -47,7 +47,7 @@ still, and the triggers and lightbar return to your DSX profile.
 
 ## Install
 
-1. Download `nfsmw2012-dsx-0.3.0.zip` from the releases page.
+1. Download `nfsmw2012-dsx-0.3.1.zip` from the releases page.
 2. Copy its contents into `...\Need for Speed(TM) Most Wanted\scripts\`
    (create `scripts` if it does not exist, or merge it if it does):
    `NFSMW2012DualSenseTriggers.asi`, `NFSMW2012DSXHelper.exe`,
